@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our London Board</title>
+  <style>
+    /* Colours: dark background, light text (easy to read on a projector) */
+    :root {
+      --background: #0d1b2a;
+      --card: #1b2b3d;
+      --text: #f4f6f8;
+      --quiet: #c3ceda;
+      --accent: #ffd23f;
+      --line: #4a6482;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 17px;
+      line-height: 1.4;
+    }
+
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    h1 { margin: 0 0 12px; font-size: 28px; }
+    h2 { margin: 0 0 8px; font-size: 21px; }
+
+    /* The postcode box and Go button */
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+    label { display: block; width: 100%; font-weight: bold; }
+    input, button, select {
+      min-height: 44px;
+      font-size: 17px;
+      border-radius: 8px;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 12px;
+      border: 2px solid var(--line);
+      background: #ffffff;
+      color: #000000;
+    }
+    button {
+      padding: 8px 20px;
+      border: none;
+      background: var(--accent);
+      color: #000000;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    input:focus-visible, select:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: 2px;
+    }
+    button:focus-visible {
+      outline: 3px solid #ffffff;
+      outline-offset: 2px;
+    }
+
+    .place { margin: 10px 0 0; color: var(--quiet); }
+    .note {
+      margin: 12px 0 0;
+      padding: 10px 12px;
+      border-left: 4px solid var(--accent);
+      background: var(--card);
+    }
+
+    /* One card per transport panel */
+    .panel {
+      margin-top: 16px;
+      padding: 14px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .stop { margin-top: 12px; }
+    .stop-name { margin: 0 0 4px; font-size: 17px; font-weight: bold; }
+    .quiet { color: var(--quiet); }
+
+    /* One row per departure */
+    ul { list-style: none; margin: 0; padding: 0; }
+    li {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+      border-top: 1px solid var(--line);
+    }
+    li > span:first-child { min-width: 0; overflow-wrap: break-word; }
+    .when { white-space: nowrap; flex-shrink: 0; font-weight: bold; }
+    .due { color: var(--accent); }
+
+    /* Get-ready picker */
+    .ready { margin-top: 12px; }
+    .ready label { margin-bottom: 6px; }
+    select {
+      padding: 8px 12px;
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid var(--line);
+    }
+
+    /* When to leave: "Too late" rows fade, "Leave now!" stands out */
+    .leave { display: block; color: var(--quiet); }
+    .leave-now { color: var(--accent); font-weight: bold; }
+    .too-late { opacity: 0.7; }
+
+    footer {
+      max-width: 640px;
+      margin: 24px auto 0;
+      padding: 0 16px 16px;
+      color: var(--quiet);
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Our London Board</h1>
+
+  <form id="search-form">
+    <label for="postcode-box">Postcode</label>
+    <input id="postcode-box" type="text" placeholder="e.g. SW1A 2AA" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+    <button type="submit">Go</button>
+  </form>
+
+  <div class="ready">
+    <label for="ready-picker">Time to get out the door</label>
+    <select id="ready-picker">
+      <option value="0">0 min</option>
+      <option value="2">2 min</option>
+      <option value="3">3 min</option>
+      <option value="5">5 min</option>
+      <option value="10">10 min</option>
+    </select>
+  </div>
+
+  <p id="place" class="place" role="status" aria-live="polite"></p>
+  <div id="board"></div>
+  <p id="updated" class="quiet"></p>
+</main>
+
+<footer>Powered by TfL Open Data · Postcode lookup by postcodes.io</footer>
+
+<script>
+  // ---------------------------------------------------------------
+  // SETTINGS: the things a teacher might want to change
+  // ---------------------------------------------------------------
+  const SETTINGS = {
+    defaultPostcode: "E3 2AE",     // the school postcode
+    tflKey: "eb3b3892e92f4f6c83939c9c7c1ac9c3",  // free key from api-portal.tfl.gov.uk, made just for this page
+    refreshSeconds: 60,            // how often departures update
+    panels: ["buses", "tubes", "dlr"],    // which panels to show, in order (there's also "boats")
+    walkMetresPerMinute: 80,       // normal walking speed
+    getReadyMinutes: 3             // time to get out the door (the class poll winner)
+  };
+
+  // ---------------------------------------------------------------
+  // PANELS: one entry for each kind of transport
+  // ---------------------------------------------------------------
+  const PANELS = {
+    buses: {
+      icon: "🚌",
+      title: "Buses",
+      stopTypes: "NaptanPublicBusCoachTram",
+      modes: "bus",
+      radiusMetres: 400,
+      maxStops: 2,
+      maxDepartures: 5,
+      emptyText: "No bus stops within 400 m."
+    },
+    tubes: {
+      icon: "🚇",
+      title: "Tube",
+      stopTypes: "NaptanMetroStation",
+      modes: "tube",
+      radiusMetres: 1200,
+      maxStops: 2,
+      maxDepartures: 5,
+      emptyText: "No tube stations within 1.2 km."
+    },
+    dlr: {
+      icon: "🚈",
+      title: "DLR",
+      stopTypes: "NaptanMetroStation",
+      modes: "dlr",
+      radiusMetres: 1200,
+      maxStops: 2,
+      maxDepartures: 5,
+      emptyText: "No DLR stations within 1.2 km."
+    },
+    boats: {
+      icon: "⛴️",
+      title: "River boats",
+      stopTypes: "NaptanFerryPort",
+      modes: "river-bus",
+      radiusMetres: 1500,
+      maxStops: 1,
+      maxDepartures: 5,
+      emptyText: "No river boat piers within 1.5 km."
+    }
+  };
+
+  // ---------------------------------------------------------------
+  // Everything we have fetched is kept here, in memory only.
+  // drawPage() draws the whole page from this.
+  // ---------------------------------------------------------------
+  let found = {
+    place: null,        // the postcode result from postcodes.io
+    message: "",        // a message to show instead of the board
+    panels: {},         // one result for each panel name
+    updatedAt: null     // when departures were last fetched
+  };
+
+  // The timers (fetch refresh + display-only clock redraw), search number, and in-flight guard
+  let refreshTimer = null;
+  let redrawTimer = null;
+  let searchNumber = 0;
+  let refreshingSearch = 0;
+
+  // The time to get out the door chosen on the page
+  let getReadyMinutes = SETTINGS.getReadyMinutes;
+
+  // ---------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------
+
+  // Make text from an API safe to put inside HTML
+  function safe(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // Tidy a name: drop "Underground Station", "DLR Station" and any double spaces
+  function shortName(name) {
+    if (typeof name !== "string") return "";
+    return name.replace(" Underground Station", "").replace(" DLR Station", "").replace(/\s+/g, " ").trim();
+  }
+
+  // Turn a time into "HH:MM" on a 24-hour clock, in UK time
+  function clockTime(date) {
+    return date.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/London"
+    });
+  }
+
+  // Build a TfL address, adding the key if there is one
+  function tflUrl(address) {
+    if (SETTINGS.tflKey === "") {
+      return address;
+    }
+    let joiner = "?";
+    if (address.includes("?")) {
+      joiner = "&";
+    }
+    return address + joiner + "app_key=" + encodeURIComponent(SETTINGS.tflKey);
+  }
+
+  // Fetch JSON with a 15-second timeout. Remembers the HTTP status (like 404 or 429) on failure.
+  async function getJson(address) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () {
+      controller.abort();
+    }, 15000);
+    try {
+      const response = await fetch(address, { signal: controller.signal });
+      if (!response.ok) {
+        const error = new Error("HTTP " + response.status);
+        error.status = response.status;
+        throw error;
+      }
+      return await response.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // The friendly words to show when a TfL request fails
+  function tflErrorText(error) {
+    if (error.status === 429) {
+      return "Too many requests — trying again in a minute.";
+    }
+    return "Couldn't load this right now — trying again in a minute.";
+  }
+
+  // Walk time: straight line + 30% for streets, at walking speed, rounded up
+  function walkMinutes(distanceMetres) {
+    const streetMetres = distanceMetres * 1.3;
+    return Math.ceil(streetMetres / SETTINGS.walkMetresPerMinute);
+  }
+
+  // ---------------------------------------------------------------
+  // Fetching
+  // ---------------------------------------------------------------
+
+  // Look up a postcode, then find stops and departures near it
+  async function search(postcode) {
+    // Start a new search and stop old timers
+    searchNumber = searchNumber + 1;
+    const thisSearch = searchNumber;
+    clearTimeout(refreshTimer);
+    clearInterval(redrawTimer);
+
+    found = { place: null, message: "Looking up " + postcode + "…", panels: {}, updatedAt: null };
+    drawPage();
+
+    // Step 1: postcode to a place on the map
+    try {
+      const answer = await getJson("https://api.postcodes.io/postcodes/" + encodeURIComponent(postcode));
+      if (thisSearch !== searchNumber) return;
+      if (!answer || !answer.result ||
+          typeof answer.result.latitude !== "number" ||
+          typeof answer.result.longitude !== "number") {
+        throw new Error("Missing postcode result");
+      }
+      found.place = answer.result;
+      found.message = "";
+    } catch (error) {
+      if (thisSearch !== searchNumber) return;
+      if (error.status === 404 || error.status === 400) {
+        found.message = "That postcode wasn't found. Check it and try again.";
+      } else {
+        found.message = "Couldn't look up that postcode right now. Try again in a minute.";
+      }
+      drawPage();
+      return;
+    }
+
+    // Step 2: find the nearby stops for each panel (once per postcode)
+    for (const panelName of SETTINGS.panels) {
+      found.panels[panelName] = { stops: [], error: "", loading: true, searched: false };
+    }
+    drawPage();
+    await Promise.all(SETTINGS.panels.map(function (panelName) {
+      return findStops(panelName, thisSearch);
+    }));
+    if (thisSearch !== searchNumber) return;
+
+    // Step 3: get departures now, then wait 60 seconds after each refresh finishes
+    await refreshDepartures(thisSearch, false);
+    if (thisSearch !== searchNumber) return;
+    scheduleRefresh(thisSearch);
+
+    // Keep countdowns and "Leave now!" fresh between 60-second fetches (redraws only, never fetches)
+    redrawTimer = setInterval(function () {
+      if (thisSearch === searchNumber) {
+        drawPage();
+      }
+    }, 15000);
+  }
+
+  // Wait 60 seconds after a refresh finishes before starting the next one
+  function scheduleRefresh(thisSearch) {
+    if (thisSearch !== searchNumber) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(async function () {
+      await refreshDepartures(thisSearch, true);
+      scheduleRefresh(thisSearch);
+    }, SETTINGS.refreshSeconds * 1000);
+  }
+
+  // Find the nearest stops for one panel and keep them in memory
+  async function findStops(panelName, thisSearch) {
+    const panel = PANELS[panelName];
+    const result = found.panels[panelName];
+    if (!result) return false;
+
+    try {
+      const address = "https://api.tfl.gov.uk/StopPoint" +
+        "?lat=" + encodeURIComponent(found.place.latitude) +
+        "&lon=" + encodeURIComponent(found.place.longitude) +
+        "&radius=" + panel.radiusMetres +
+        "&stopTypes=" + panel.stopTypes +
+        "&modes=" + panel.modes +
+        "&useStopPointHierarchy=false";
+      const answer = await getJson(tflUrl(address));
+      if (thisSearch !== searchNumber) return false;
+      if (!answer || !Array.isArray(answer.stopPoints)) {
+        throw new Error("Bad StopPoint response");
+      }
+
+      // Skip stops that no line uses (they never have departures)
+      const stops = answer.stopPoints.filter(function (stop) {
+        return stop &&
+          typeof stop.naptanId === "string" &&
+          typeof stop.distance === "number" &&
+          Array.isArray(stop.lines) &&
+          stop.lines.length > 0;
+      });
+
+      // TfL doesn't sort them, so put the nearest first
+      stops.sort(function (a, b) {
+        return a.distance - b.distance;
+      });
+
+      // Keep only the nearest few
+      result.stops = stops.slice(0, panel.maxStops).map(function (stop) {
+        return { info: stop, departures: [], error: "", fetchedAtMs: null };
+      });
+      result.error = "";
+      result.searched = true;
+      result.loading = false;
+      return true;
+    } catch (error) {
+      if (thisSearch !== searchNumber) return false;
+      result.error = tflErrorText(error);
+      result.loading = false;
+      return false;
+    }
+  }
+
+  // Get fresh departures for every stop on the board
+  async function refreshDepartures(thisSearch, retryFailedStops) {
+    if (refreshingSearch === thisSearch) return;
+    refreshingSearch = thisSearch;
+    try {
+      const jobs = [];
+      let stopLookupSucceeded = false;
+
+      for (const panelName of SETTINGS.panels) {
+        const result = found.panels[panelName];
+        if (!result) continue;
+
+        // On later refreshes, retry finding stops if it failed before
+        if (retryFailedStops && !result.searched) {
+          const ok = await findStops(panelName, thisSearch);
+          if (thisSearch !== searchNumber) return;
+          if (ok) stopLookupSucceeded = true;
+        }
+
+        for (const stop of result.stops) {
+          jobs.push(getDepartures(panelName, stop, thisSearch));
+        }
+      }
+
+      const outcomes = await Promise.all(jobs);
+      if (thisSearch !== searchNumber) return;
+
+      // Advance "Updated HH:MM" on arrivals success, or on a genuinely empty board
+      if (jobs.length > 0) {
+        if (outcomes.some(Boolean)) {
+          found.updatedAt = new Date();
+        }
+      } else if (stopLookupSucceeded || (!found.updatedAt && SETTINGS.panels.some(function (panelName) {
+        const result = found.panels[panelName];
+        return result && result.searched && !result.error;
+      }))) {
+        found.updatedAt = new Date();
+      }
+      drawPage();
+    } finally {
+      if (refreshingSearch === thisSearch) {
+        refreshingSearch = 0;
+      }
+    }
+  }
+
+  // Get the next departures for one stop and keep them in memory
+  async function getDepartures(panelName, stop, thisSearch) {
+    const panel = PANELS[panelName];
+
+    try {
+      const address = "https://api.tfl.gov.uk/StopPoint/" + encodeURIComponent(stop.info.naptanId) + "/Arrivals";
+      const answer = await getJson(tflUrl(address));
+      if (thisSearch !== searchNumber) return false;
+      if (!Array.isArray(answer)) {
+        throw new Error("Bad Arrivals response");
+      }
+
+      // Keep only departures with a valid countdown
+      const arrivals = answer.filter(function (item) {
+        return item && typeof item.timeToStation === "number" && Number.isFinite(item.timeToStation);
+      });
+
+      // TfL doesn't sort them, so put the soonest first
+      arrivals.sort(function (a, b) {
+        return a.timeToStation - b.timeToStation;
+      });
+
+      stop.departures = arrivals.slice(0, panel.maxDepartures);
+      stop.fetchedAtMs = Date.now();
+      stop.error = "";
+      return true;
+    } catch (error) {
+      if (thisSearch !== searchNumber) return false;
+      stop.error = tflErrorText(error);
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------
+  // Drawing: builds the page from what is in memory. Never fetches.
+  // ---------------------------------------------------------------
+  function drawPage() {
+    const placeLine = document.getElementById("place");
+    const board = document.getElementById("board");
+    const updatedLine = document.getElementById("updated");
+
+    // The postcode line, e.g. "SW1A 2AA · Westminster"
+    if (found.place) {
+      const district = found.place.admin_district;
+      placeLine.innerHTML = safe(found.place.postcode) + (district ? " · " + safe(district) : "");
+    } else {
+      placeLine.innerHTML = safe(found.message);
+      board.innerHTML = "";
+      updatedLine.innerHTML = "";
+      return;
+    }
+
+    let html = "";
+
+    // Warn if the postcode is known to be outside London
+    if (found.place.region && found.place.region !== "London") {
+      html += '<p class="note">This postcode is outside London. TfL only has live data for London.</p>';
+    }
+
+    // One card for each panel
+    for (const panelName of SETTINGS.panels) {
+      html += drawPanel(panelName);
+    }
+    board.innerHTML = html;
+
+    // "Updated HH:MM"
+    if (found.updatedAt) {
+      updatedLine.innerHTML = "Updated " + safe(clockTime(found.updatedAt));
+    } else {
+      updatedLine.innerHTML = "";
+    }
+  }
+
+  // Draw one panel, such as the tube panel
+  function drawPanel(panelName) {
+    const panel = PANELS[panelName];
+    const result = found.panels[panelName];
+    let html = '<section class="panel"><h2><span aria-hidden="true">' + panel.icon + '</span> ' + safe(panel.title) + '</h2>';
+
+    if (!result || result.loading) {
+      html += '<p class="quiet">Loading…</p>';
+    } else if (result.error) {
+      html += '<p>' + safe(result.error) + '</p>';
+    } else if (result.stops.length === 0) {
+      html += '<p>' + safe(panel.emptyText) + '</p>';
+    } else {
+      for (const stop of result.stops) {
+        html += drawStop(stop);
+      }
+    }
+
+    return html + '</section>';
+  }
+
+  // Draw one stop, e.g. "Westminster · 239 m · 🚶 4 min walk", and its departures
+  function drawStop(stop) {
+    let name = shortName(stop.info.commonName) || "Stop";
+
+    // Bus stops have a letter like "F". Skip directions like "->N".
+    const letter = stop.info.stopLetter;
+    if (typeof letter === "string" && letter && !letter.startsWith("->")) {
+      name = name + " (" + letter + ")";
+    }
+
+    const metres = Math.round(stop.info.distance || 0);
+    const walk = walkMinutes(stop.info.distance || 0);
+    let html = '<div class="stop">';
+    html += '<h3 class="stop-name">' + safe(name) + ' · ' + metres + ' m · <span aria-hidden="true">🚶</span> ' + walk + ' min walk</h3>';
+
+    if (stop.error) {
+      html += '<p>' + safe(stop.error) + '</p>';
+    } else if (stop.departures.length === 0) {
+      html += '<p class="quiet">No departures right now.</p>';
+    } else {
+      html += '<ul>';
+      for (const departure of stop.departures) {
+        html += drawDeparture(departure, walk, stop.fetchedAtMs);
+      }
+      html += '</ul>';
+    }
+
+    return html + '</div>';
+  }
+
+  // Draw one departure, e.g. "Jubilee to Stratford ... 2 min", and when to leave
+  function drawDeparture(departure, walk, fetchedAtMs) {
+    // Line and where it's going
+    const line = typeof departure.lineName === "string" ? departure.lineName.trim() : "";
+    const rawDestination = typeof departure.destinationName === "string" && departure.destinationName.trim()
+      ? departure.destinationName
+      : (typeof departure.towards === "string" ? departure.towards : "");
+    const destination = rawDestination ? shortName(rawDestination) : "";
+    let label = line;
+    if (line && destination) {
+      label = line + " to " + destination;
+    } else if (destination) {
+      label = destination;
+    } else if (!line) {
+      label = "Departure";
+    }
+
+    // Use TfL's arrival timestamp when available so countdowns stay accurate between refreshes
+    // (JavaScript counts time in thousandths of a second)
+    const nowMs = Date.now();
+    const parsedArrival = typeof departure.expectedArrival === "string" ? Date.parse(departure.expectedArrival) : NaN;
+    const baseMs = typeof fetchedAtMs === "number" ? fetchedAtMs : nowMs;
+    const arrivalMs = Number.isFinite(parsedArrival) ? parsedArrival : baseMs + departure.timeToStation * 1000;
+    const signedSecondsAway = (arrivalMs - nowMs) / 1000;
+
+    // Minutes until it leaves, rounded down. Under a minute is "Due"; past is "Departed".
+    let whenText = "";
+    let whenClass = "when";
+    if (signedSecondsAway < 0) {
+      whenText = "Departed";
+    } else if (signedSecondsAway < 60) {
+      whenText = "Due";
+      whenClass = "when due";
+    } else {
+      whenText = Math.floor(signedSecondsAway / 60) + " min";
+    }
+
+    // When to leave: signed seconds until departure, minus walking, minus getting ready
+    const leaveIn = Math.floor(signedSecondsAway / 60 - walk - getReadyMinutes);
+    let leaveText = "";
+    let leaveClass = "leave";
+    let rowClass = "";
+    if (leaveIn < 0) {
+      leaveText = "Too late";
+      rowClass = "too-late";
+    } else if (leaveIn === 0) {
+      leaveText = "Leave now!";
+      leaveClass = "leave leave-now";
+    } else {
+      const leaveAt = new Date(arrivalMs - (walk + getReadyMinutes) * 60 * 1000);
+      leaveText = "Leave in " + leaveIn + " min (" + clockTime(leaveAt) + ")";
+    }
+
+    return '<li class="' + rowClass + '"><span>' + safe(label) +
+      '<span class="' + leaveClass + '">' + safe(leaveText) + '</span></span> ' +
+      '<span class="' + whenClass + '">' + whenText + '</span></li>';
+  }
+
+  // ---------------------------------------------------------------
+  // The get-ready picker: changing it redraws, it never fetches
+  // ---------------------------------------------------------------
+  const readyPicker = document.getElementById("ready-picker");
+  const defaultReady = String(SETTINGS.getReadyMinutes);
+  readyPicker.value = defaultReady;
+  if (readyPicker.value !== defaultReady) {
+    const customOption = document.createElement("option");
+    customOption.value = defaultReady;
+    customOption.textContent = defaultReady + " min";
+    readyPicker.appendChild(customOption);
+    readyPicker.value = defaultReady;
+  }
+  readyPicker.addEventListener("change", function () {
+    getReadyMinutes = Number(readyPicker.value);
+    drawPage();
+  });
+
+  // ---------------------------------------------------------------
+  // Start: search when the form is sent, and search the default now
+  // ---------------------------------------------------------------
+  document.getElementById("search-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    const box = document.getElementById("postcode-box");
+    const postcode = box.value.trim();
+    if (postcode !== "") {
+      search(postcode);
+    } else {
+      searchNumber = searchNumber + 1;
+      clearTimeout(refreshTimer);
+      clearInterval(redrawTimer);
+      box.focus();
+      found = { place: null, message: "Type a London postcode first.", panels: {}, updatedAt: null };
+      drawPage();
+    }
+  });
+
+  document.getElementById("postcode-box").value = SETTINGS.defaultPostcode;
+  search(SETTINGS.defaultPostcode);
+</script>
+</body>
+</html>
