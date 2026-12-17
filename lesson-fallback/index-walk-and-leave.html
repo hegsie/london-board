@@ -19,20 +19,59 @@
 
     body {
       margin: 0;
-      background: var(--background);
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #17324d 0%, var(--background) 58%);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
       font-size: 17px;
       line-height: 1.4;
     }
+    body::before {
+      content: "";
+      display: block;
+      height: 5px;
+      background: linear-gradient(90deg, #00568f, #4b8a34, var(--accent));
+    }
 
     main {
       max-width: 640px;
       margin: 0 auto;
-      padding: 16px;
+      padding: 20px 16px 16px;
     }
 
-    h1 { margin: 0 0 12px; font-size: 28px; }
+    /* Live header badge and short description */
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      margin-bottom: 10px;
+      border-radius: 999px;
+      background: rgba(75, 138, 52, 0.22);
+      border: 1px solid #6ec254;
+      color: #cfe09b;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #6ec254;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live-dot { animation: none; }
+    }
+
+    h1 { margin: 0 0 6px; font-size: 31px; letter-spacing: -0.01em; }
+    .tagline { margin: 0 0 18px; color: var(--quiet); font-size: 16px; }
     h2 { margin: 0 0 8px; font-size: 21px; }
 
     /* The postcode box and Go button */
@@ -52,13 +91,15 @@
       color: #000000;
     }
     button {
-      padding: 8px 20px;
+      padding: 8px 22px;
       border: none;
-      background: var(--accent);
+      background: linear-gradient(180deg, #ffe066, var(--accent));
       color: #000000;
       font-weight: bold;
       cursor: pointer;
     }
+    button:hover { filter: brightness(1.06); }
+    button:active { transform: translateY(1px); }
 
     input:focus-visible, select:focus-visible {
       outline: 3px solid var(--accent);
@@ -69,24 +110,27 @@
       outline-offset: 2px;
     }
 
-    .place { margin: 10px 0 0; color: var(--quiet); }
+    .place { margin: 12px 0 0; color: var(--quiet); font-weight: bold; }
     .note {
       margin: 12px 0 0;
       padding: 10px 12px;
       border-left: 4px solid var(--accent);
       background: var(--card);
+      border-radius: 0 8px 8px 0;
     }
 
     /* One card per transport panel */
     .panel {
       margin-top: 16px;
-      padding: 14px;
+      padding: 15px;
       background: var(--card);
       border: 1px solid var(--line);
+      border-top: 3px solid var(--accent);
       border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
     }
     .stop { margin-top: 12px; }
-    .stop-name { margin: 0 0 4px; font-size: 17px; font-weight: bold; }
+    .stop-name { margin: 0 0 6px; font-size: 17px; font-weight: bold; }
     .quiet { color: var(--quiet); }
 
     /* One row per departure */
@@ -94,13 +138,25 @@
     li {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       gap: 12px;
-      padding: 6px 0;
+      padding: 8px 0;
       border-top: 1px solid var(--line);
     }
     li > span:first-child { min-width: 0; overflow-wrap: break-word; }
-    .when { white-space: nowrap; flex-shrink: 0; font-weight: bold; }
-    .due { color: var(--accent); }
+    .when {
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-weight: bold;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+    }
+    .due {
+      color: var(--accent);
+      background: rgba(255, 210, 63, 0.18);
+      border: 1px solid var(--accent);
+    }
 
     /* Get-ready picker */
     .ready { margin-top: 12px; }
@@ -128,7 +184,9 @@
 </head>
 <body>
 <main>
+  <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>Live London Departures</span>
   <h1>Our London Board</h1>
+  <p class="tagline">Type any London postcode to see live departures, walk times, and when to leave — built live in class.</p>
 
   <form id="search-form">
     <label for="postcode-box">Postcode</label>
