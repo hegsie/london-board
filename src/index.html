@@ -138,6 +138,8 @@
     }
     .stop { margin-top: 12px; }
     .stop-name { margin: 0 0 6px; font-size: 17px; font-weight: bold; }
+    .walk-time { display: inline-block; padding: 0 4px; border-radius: 6px; }
+    .walk-flash .walk-time { background: rgba(255, 210, 63, 0.35); }
     .stop-badge {
       display: inline-block;
       padding: 1px 7px;
@@ -662,7 +664,7 @@
     const metres = Math.round(stop.info.distance || 0);
     const walk = walkMinutes(metres);
     let html = '<div class="stop">';
-    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m · 🚶 ' + walk + ' min walk</h3>';
+    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m · <span class="walk-time">🚶 ' + walk + ' min walk</span></h3>';
     if (towards) {
       html += '<p class="stop-towards">Towards ' + safe(towards) + '</p>';
     }
@@ -739,13 +741,22 @@
     }
   });
 
-  // Redraw the page when the walking speed changes (no new fetch needed)
+  // Redraw the board straight away when the walking speed changes (no new TfL fetch needed)
   const walkSpeedPicker = document.getElementById("walk-speed");
   walkSpeedPicker.value = String(SETTINGS.walkMetresPerMinute);
-  walkSpeedPicker.addEventListener("change", function () {
+  function onWalkSpeedChange() {
     walkMetresPerMinute = Number(walkSpeedPicker.value);
     drawPage();
-  });
+
+    // Briefly highlight the walk times so it's clear the board refreshed
+    const board = document.getElementById("board");
+    board.classList.add("walk-flash");
+    setTimeout(function () {
+      board.classList.remove("walk-flash");
+    }, 600);
+  }
+  walkSpeedPicker.addEventListener("change", onWalkSpeedChange);
+  walkSpeedPicker.addEventListener("input", onWalkSpeedChange);
 
   document.getElementById("postcode-box").value = SETTINGS.defaultPostcode;
   search(SETTINGS.defaultPostcode);
