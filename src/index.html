@@ -12,7 +12,7 @@
       --text: #f4f6f8;
       --quiet: #c3ceda;
       --accent: #ffd23f;
-      --line: #4a6482;
+      --line: #5d7a9c;
     }
 
     * { box-sizing: border-box; }
@@ -467,11 +467,13 @@
     const updatedLine = document.getElementById("updated");
 
     // The postcode line, e.g. "SW1A 2AA · Westminster"
+    // Only update when text changes so aria-live doesn't re-announce on every refresh
     if (found.place) {
       const district = found.place.admin_district;
-      placeLine.innerHTML = safe(found.place.postcode) + (district ? " · " + safe(district) : "");
+      const nextPlace = found.place.postcode + (district ? " · " + district : "");
+      if (placeLine.textContent !== nextPlace) placeLine.textContent = nextPlace;
     } else {
-      placeLine.innerHTML = safe(found.message);
+      if (placeLine.textContent !== found.message) placeLine.textContent = found.message;
       board.innerHTML = "";
       updatedLine.innerHTML = "";
       return;

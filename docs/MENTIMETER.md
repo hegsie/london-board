@@ -1,11 +1,9 @@
 # Mentimeter slides: Our London Board
 
-The deck is in your Mentimeter account as "Our London Board":
-[edit](https://www.mentimeter.com/app/presentation/al8z3jhanv3h3wziwzbvwf7d97dtcf9q/edit) ·
-[present](https://www.mentimeter.com/app/presentation/al8z3jhanv3h3wziwzbvwf7d97dtcf9q/present).
+The deck is in your Mentimeter account as "Our London Board" (open it from your Mentimeter dashboard; keep edit links out of the public repo).
 
 One presentation, in this order. Students join at menti.com with the code or QR code; no account needed.
-Turn on the profanity filter in the presentation settings, and read open answers before you show them.
+Turn on the profanity filter in the presentation settings, keep results private, and read open answers before you show them.
 
 | # | When | Slide type | Text on the slide | Options / settings |
 |---|---|---|---|---|

@@ -58,16 +58,14 @@ Then open http://localhost:8000 (use Ctrl+F5 / Cmd+Shift+R after edits to bypass
 
 Copy `lesson-fallback/index-walk-and-leave.html` over `src/index.html`, then commit and push.
 `defaultPostcode` (`E3 2AE`) and `tflKey` are already set in the fallback file — only change
-`getReadyMinutes` (default `3`) if needed to match the class poll.
+`getReadyMinutes` (default `3`) to match the class poll (and remove `"dlr"` from `SETTINGS.panels` if the class voted No).
 
 ## After the lesson
 
-Undo the class's builds with new commits, without rewriting history:
+Reset only `src/index.html` cleanly in one commit (keeps slides and docs intact, without rewriting history):
 
 ```bash
-git revert --no-edit starter..HEAD && git push
+git checkout starter -- src/index.html && git commit -m "Reset starter for next class" && git push
 ```
-
-(Or, to reset only `src/index.html` cleanly in one commit: `git checkout starter -- src/index.html && git commit -m "Reset starter for next class" && git push`.)
 
 The site is back to the starter a minute or two later.
