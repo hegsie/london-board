@@ -82,14 +82,21 @@
       font-size: 17px;
       border-radius: 8px;
     }
-    input {
-      flex: 1;
-      min-width: 0;
+    input, select {
       padding: 8px 12px;
       border: 2px solid var(--line);
       background: #ffffff;
       color: #000000;
     }
+    input { flex: 1; min-width: 0; }
+    .picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .picker label { width: auto; }
     button {
       padding: 8px 22px;
       border: none;
@@ -199,6 +206,15 @@
     <button type="submit">Go</button>
   </form>
 
+  <div class="picker">
+    <label for="walk-speed">Walking speed</label>
+    <select id="walk-speed">
+      <option value="60">Slow (60 m/min)</option>
+      <option value="80" selected>Normal (80 m/min)</option>
+      <option value="100">Fast (100 m/min)</option>
+    </select>
+  </div>
+
   <p id="place" class="place" role="status" aria-live="polite"></p>
   <div id="board"></div>
   <p id="updated" class="quiet"></p>
@@ -214,6 +230,7 @@
     defaultPostcode: "E3 2AE",     // the school postcode
     tflKey: "eb3b3892e92f4f6c83939c9c7c1ac9c3",  // free key from api-portal.tfl.gov.uk, made just for this page
     refreshSeconds: 60,            // how often departures update
+    walkMetresPerMinute: 80,       // default walking speed (normal: 80 m/min)
     panels: ["buses", "tubes", "dlr"] // which panels to show, in order (there's also "dlr" and "boats")
   };
 
@@ -615,7 +632,14 @@
     "dlr":              { bg: "#00a4a7", text: "#000000" }
   };
 
-  // Draw one stop, e.g. "Westminster · 239 m", and its departures
+  // Work out how many minutes it takes to walk to a stop
+  // Multiply by 1.3 because streets aren't straight, then divide by walking speed and round up
+  let walkMetresPerMinute = SETTINGS.walkMetresPerMinute;
+  function walkMinutes(metres) {
+    return Math.ceil(metres * 1.3 / walkMetresPerMinute);
+  }
+
+  // Draw one stop, e.g. "Westminster · 239 m · 🚶 4 min walk", and its departures
   function drawStop(stop) {
     const name = shortName(stop.info.commonName) || "Stop";
 
@@ -636,8 +660,9 @@
     }
 
     const metres = Math.round(stop.info.distance || 0);
+    const walk = walkMinutes(metres);
     let html = '<div class="stop">';
-    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m</h3>';
+    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m · 🚶 ' + walk + ' min walk</h3>';
     if (towards) {
       html += '<p class="stop-towards">Towards ' + safe(towards) + '</p>';
     }
@@ -712,6 +737,14 @@
       found = { place: null, message: "Type a London postcode first.", panels: {}, updatedAt: null };
       drawPage();
     }
+  });
+
+  // Redraw the page when the walking speed changes (no new fetch needed)
+  const walkSpeedPicker = document.getElementById("walk-speed");
+  walkSpeedPicker.value = String(SETTINGS.walkMetresPerMinute);
+  walkSpeedPicker.addEventListener("change", function () {
+    walkMetresPerMinute = Number(walkSpeedPicker.value);
+    drawPage();
   });
 
   document.getElementById("postcode-box").value = SETTINGS.defaultPostcode;
