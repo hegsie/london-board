@@ -131,6 +131,26 @@
     }
     .stop { margin-top: 12px; }
     .stop-name { margin: 0 0 6px; font-size: 17px; font-weight: bold; }
+    .stop-badge {
+      display: inline-block;
+      padding: 1px 7px;
+      margin: 0 2px;
+      border-radius: 6px;
+      background: #dc241f;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: bold;
+      vertical-align: 1px;
+    }
+    .stop-towards { margin: -2px 0 6px; font-size: 14px; color: var(--quiet); }
+    .line-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      font-size: 14px;
+      font-weight: bold;
+    }
     .quiet { color: var(--quiet); }
 
     /* One row per departure */
@@ -579,19 +599,48 @@
     return html + '</section>';
   }
 
+  // Official TfL colours for tube and DLR lines (background and readable text colour)
+  const LINE_COLOURS = {
+    "bakerloo":         { bg: "#b36305", text: "#ffffff" },
+    "central":          { bg: "#e32017", text: "#ffffff" },
+    "circle":           { bg: "#ffd300", text: "#000000" },
+    "district":         { bg: "#00782a", text: "#ffffff" },
+    "hammersmith-city": { bg: "#f3a9bb", text: "#000000" },
+    "jubilee":          { bg: "#a0a5a9", text: "#000000" },
+    "metropolitan":     { bg: "#9b0056", text: "#ffffff" },
+    "northern":         { bg: "#000000", text: "#ffffff" },
+    "piccadilly":       { bg: "#003688", text: "#ffffff" },
+    "victoria":         { bg: "#0098d4", text: "#000000" },
+    "waterloo-city":    { bg: "#95cdba", text: "#000000" },
+    "dlr":              { bg: "#00a4a7", text: "#000000" }
+  };
+
   // Draw one stop, e.g. "Westminster · 239 m", and its departures
   function drawStop(stop) {
-    let name = shortName(stop.info.commonName) || "Stop";
+    const name = shortName(stop.info.commonName) || "Stop";
 
-    // Bus stops have a letter like "F". Skip directions like "->N".
+    // Bus stops have a letter like "L" shown on the red TfL stop flag. Skip directions like "->N".
     const letter = stop.info.stopLetter;
+    let badgeHtml = "";
     if (typeof letter === "string" && letter && !letter.startsWith("->")) {
-      name = name + " (" + letter + ")";
+      badgeHtml = ' <span class="stop-badge">Stop ' + safe(letter) + '</span>';
+    }
+
+    // Bus stops also tell us which direction buses go from this side of the road
+    let towards = "";
+    if (Array.isArray(stop.info.additionalProperties)) {
+      const prop = stop.info.additionalProperties.find(function (item) {
+        return item && item.key === "Towards" && typeof item.value === "string";
+      });
+      if (prop) towards = prop.value.trim();
     }
 
     const metres = Math.round(stop.info.distance || 0);
     let html = '<div class="stop">';
-    html += '<h3 class="stop-name">' + safe(name) + ' · ' + metres + ' m</h3>';
+    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m</h3>';
+    if (towards) {
+      html += '<p class="stop-towards">Towards ' + safe(towards) + '</p>';
+    }
 
     if (stop.error) {
       html += '<p>' + safe(stop.error) + '</p>';
@@ -612,6 +661,7 @@
   function drawDeparture(departure) {
     // Line and where it's going
     const line = typeof departure.lineName === "string" ? departure.lineName.trim() : "";
+    const lineId = typeof departure.lineId === "string" ? departure.lineId.trim().toLowerCase() : "";
     const rawDestination = typeof departure.destinationName === "string" && departure.destinationName.trim()
       ? departure.destinationName
       : (typeof departure.towards === "string" ? departure.towards : "");
@@ -625,6 +675,14 @@
       label = "Departure";
     }
 
+    // Use the official TfL colour pill for tube and DLR lines
+    const colour = LINE_COLOURS[lineId];
+    let labelHtml = safe(label);
+    if (colour && line) {
+      const pill = '<span class="line-pill" style="background:' + colour.bg + ';color:' + colour.text + '">' + safe(line) + '</span>';
+      labelHtml = destination ? pill + ' to ' + safe(destination) : pill;
+    }
+
     // Minutes until it leaves, rounded down. Under a minute is "Due".
     const minutesAway = Math.floor(departure.timeToStation / 60);
     let whenText = minutesAway + " min";
@@ -634,7 +692,7 @@
       whenClass = "when due";
     }
 
-    return '<li><span>' + safe(label) + '</span> ' +
+    return '<li><span>' + labelHtml + '</span> ' +
       '<span class="' + whenClass + '">' + whenText + '</span></li>';
   }
 
