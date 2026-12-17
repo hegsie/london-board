@@ -214,7 +214,6 @@
     defaultPostcode: "E3 2AE",     // the school postcode
     tflKey: "eb3b3892e92f4f6c83939c9c7c1ac9c3",  // free key from api-portal.tfl.gov.uk, made just for this page
     refreshSeconds: 60,            // how often departures update
-    walkMetresPerMinute: 80,       // normal walking speed (TfL standard: 80 m/min)
     panels: ["buses", "tubes", "dlr"] // which panels to show, in order (there's also "dlr" and "boats")
   };
 
@@ -616,13 +615,7 @@
     "dlr":              { bg: "#00a4a7", text: "#000000" }
   };
 
-  // Work out how many minutes it takes to walk to a stop
-  // Multiply by 1.3 because streets aren't straight, then divide by walking speed and round up
-  function walkMinutes(metres) {
-    return Math.ceil(metres * 1.3 / SETTINGS.walkMetresPerMinute);
-  }
-
-  // Draw one stop, e.g. "Westminster · 239 m · 🚶 4 min walk", and its departures
+  // Draw one stop, e.g. "Westminster · 239 m", and its departures
   function drawStop(stop) {
     const name = shortName(stop.info.commonName) || "Stop";
 
@@ -643,9 +636,8 @@
     }
 
     const metres = Math.round(stop.info.distance || 0);
-    const walk = walkMinutes(metres);
     let html = '<div class="stop">';
-    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m · 🚶 ' + walk + ' min walk</h3>';
+    html += '<h3 class="stop-name">' + safe(name) + badgeHtml + ' · ' + metres + ' m</h3>';
     if (towards) {
       html += '<p class="stop-towards">Towards ' + safe(towards) + '</p>';
     }
