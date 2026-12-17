@@ -186,6 +186,9 @@
       background: rgba(255, 210, 63, 0.18);
       border: 1px solid var(--accent);
     }
+    .leave { display: block; margin-top: 2px; font-size: 14px; color: var(--quiet); }
+    .leave-now { color: var(--accent); font-weight: bold; }
+    .too-late { opacity: 0.55; }
 
     footer {
       max-width: 640px;
@@ -217,6 +220,17 @@
     </select>
   </div>
 
+  <div class="picker">
+    <label for="get-ready">Time to get out the door</label>
+    <select id="get-ready">
+      <option value="0">0 min</option>
+      <option value="2" selected>2 min</option>
+      <option value="3">3 min</option>
+      <option value="5">5 min</option>
+      <option value="10">10 min</option>
+    </select>
+  </div>
+
   <p id="place" class="place" role="status" aria-live="polite"></p>
   <div id="board"></div>
   <p id="updated" class="quiet"></p>
@@ -233,6 +247,7 @@
     tflKey: "eb3b3892e92f4f6c83939c9c7c1ac9c3",  // free key from api-portal.tfl.gov.uk, made just for this page
     refreshSeconds: 60,            // how often departures update
     walkMetresPerMinute: 80,       // default walking speed (normal: 80 m/min)
+    getReadyMinutes: 2,            // time to get out the door (class default: 2 min)
     panels: ["buses", "tubes", "dlr"] // which panels to show, in order (there's also "dlr" and "boats")
   };
 
@@ -676,7 +691,7 @@
     } else {
       html += '<ul>';
       for (const departure of stop.departures) {
-        html += drawDeparture(departure);
+        html += drawDeparture(departure, walk);
       }
       html += '</ul>';
     }
@@ -684,8 +699,14 @@
     return html + '</div>';
   }
 
-  // Draw one departure, e.g. "Jubilee to Stratford ... 2 min"
-  function drawDeparture(departure) {
+  // Work out how many minutes until you need to leave the house (rounded down)
+  let getReadyMinutes = SETTINGS.getReadyMinutes;
+  function leaveInMinutes(secondsUntilDeparture, walk) {
+    return Math.floor(secondsUntilDeparture / 60 - walk - getReadyMinutes);
+  }
+
+  // Draw one departure, e.g. "Jubilee to Stratford ... 2 min" and when to leave
+  function drawDeparture(departure, walk) {
     // Line and where it's going
     const line = typeof departure.lineName === "string" ? departure.lineName.trim() : "";
     const lineId = typeof departure.lineId === "string" ? departure.lineId.trim().toLowerCase() : "";
@@ -719,7 +740,25 @@
       whenClass = "when due";
     }
 
-    return '<li><span>' + labelHtml + '</span> ' +
+    // When to leave the house to catch this departure
+    const leaveIn = leaveInMinutes(departure.timeToStation, walk);
+    let rowClass = "";
+    let leaveClass = "leave";
+    let leaveText = "";
+    if (leaveIn < 0) {
+      rowClass = ' class="too-late"';
+      leaveText = "Too late";
+    } else if (leaveIn === 0) {
+      leaveClass = "leave leave-now";
+      leaveText = "Leave now!";
+    } else {
+      const baseTime = found.updatedAt ? found.updatedAt.getTime() : Date.now();
+      const leaveClock = clockTime(new Date(baseTime + leaveIn * 60 * 1000));
+      leaveText = "Leave in " + leaveIn + " min (" + leaveClock + ")";
+    }
+
+    return '<li' + rowClass + '><span>' + labelHtml +
+      '<span class="' + leaveClass + '">' + safe(leaveText) + '</span></span> ' +
       '<span class="' + whenClass + '">' + whenText + '</span></li>';
   }
 
@@ -757,6 +796,16 @@
   }
   walkSpeedPicker.addEventListener("change", onWalkSpeedChange);
   walkSpeedPicker.addEventListener("input", onWalkSpeedChange);
+
+  // Redraw the board straight away when "Time to get out the door" changes (no new TfL fetch needed)
+  const getReadyPicker = document.getElementById("get-ready");
+  getReadyPicker.value = String(SETTINGS.getReadyMinutes);
+  function onGetReadyChange() {
+    getReadyMinutes = Number(getReadyPicker.value);
+    drawPage();
+  }
+  getReadyPicker.addEventListener("change", onGetReadyChange);
+  getReadyPicker.addEventListener("input", onGetReadyChange);
 
   document.getElementById("postcode-box").value = SETTINGS.defaultPostcode;
   search(SETTINGS.defaultPostcode);
